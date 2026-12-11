@@ -1,0 +1,33 @@
+# Temporary stand-in for a cPanel cron job: wakes Nasher's publisher.
+# It calls Nasher's own run link (Settings → Platforms → run link), the same URL
+# a cPanel cron will call later. When cPanel cron is on, disable this workflow.
+name: nasher-run
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nasher-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Call the run link once a minute for five minutes
+        env:
+          RUN_URL: ${{ secrets.NASHER_RUN_URL }}
+        run: |
+          if [ -z "$RUN_URL" ]; then echo "NASHER_RUN_URL secret is missing"; exit 1; fi
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$RUN_URL" || echo 000)
+            # 200 = ran, 409 = another run held the lock (both fine)
+            echo "$(date -u +%H:%M:%S) run $i -> HTTP $code"
+            if [ "$i" -lt 5 ]; then sleep 55; fi
+          done
